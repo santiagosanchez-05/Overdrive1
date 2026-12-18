@@ -222,6 +222,8 @@ namespace Overdrive.Weapons
                 {
                     GameSounds.Play(Sound.ThrownHit);
                     bool killed = hit.Enemy.ReceiveDamage(def.ThrownDamage, hit.Head, def.ThrownHeadKills, KillCause.Melee);
+                    hit.Enemy.PlayHitFeedback(flight.Direction, killed, hit.Head);
+                    if (thrownBy == Faction.Player) Crosshair.ShowHit(killed);
                     if (!killed && !hit.Enemy.IsDead) hit.Enemy.ReceiveKnockdown(KnockdownCause.Thrown);
                 }
                 if (hit.Player != null) hit.Player.TakeHit(def.ThrownDamage, hit.Head, def.ThrownHeadKills);

@@ -14,12 +14,18 @@ namespace Overdrive.Combat
     public class PlayerMelee : MonoBehaviour
     {
         [SerializeField] private Transform fist;
-        [SerializeField] private float range = 1.6f;
-        [SerializeField] private float halfAngle = 60f;
+        [SerializeField] private float range = 2.15f;
+        [SerializeField] private float halfAngle = 70f;
         [SerializeField] private float cooldown = 0.35f;
         [SerializeField] private float punchVisualTime = 0.12f;
 
-        private readonly List<MeleeTargeting.Target> targets = new List<MeleeTargeting.Target>();
+        /// <summary>Alcance y apertura mínimos garantizados en todas las escenas aunque el prefab conserve el valor antiguo.</summary>
+        private const float MinEffectiveRange = 2.15f;
+        private const float MinEffectiveHalfAngle = 70f;
+
+        public float EffectiveRange => Mathf.Max(range, MinEffectiveRange);
+        public float EffectiveHalfAngle => Mathf.Max(halfAngle, MinEffectiveHalfAngle);
+
         private float cooldownLeft;
         private float punchVisualLeft;
         private Vector3 fistRestPosition;
@@ -59,19 +65,55 @@ namespace Overdrive.Combat
             cooldownLeft = cooldown;
             Punched?.Invoke();
             punchVisualLeft = punchVisualTime;
-            CameraShake.Shake(0.1f);
-            GameSounds.Play(Sound.Swing);
 
-            Enemy.CollectTargets(candidates, targets);
-            int index = MeleeTargeting.FindPunchTarget(transform.position, transform.forward, targets, range, halfAngle);
-            if (index < 0) return null;
-            Enemy enemy = candidates[index];
-            GameSounds.Play(Sound.Punch);
+            Enemy enemy = FindBestTarget(candidates);
+            if (enemy == null)
+            {
+                CameraShake.Shake(0.05f);
+                GameSounds.Play(Sound.Swing);
+                return null;
+            }
+
+            GameSounds.Play(Sound.Punch, 1.35f);
+            CameraShake.Shake(0.22f);
 
             var ai = enemy.GetComponent<EnemyAI>();
             if (ai != null && ai.IsUnawareOf(transform.position))
-                return enemy.ReceiveLethalHit(KillCause.Backstab) ? enemy : null;
-            return enemy.ReceiveKnockdown() ? enemy : null;
+            {
+                bool killed = enemy.ReceiveLethalHit(KillCause.Backstab);
+                if (killed) Crosshair.ShowHit(true);
+                return killed ? enemy : null;
+            }
+            bool knocked = enemy.ReceiveKnockdown();
+            if (knocked) Crosshair.ShowHit(false);
+            return knocked ? enemy : null;
+        }
+
+        /// <summary>Enemigo de pie más cercano al alcance del puñetazo (sin paredes en medio).</summary>
+        public Enemy FindBestTarget(IReadOnlyList<Enemy> candidates)
+        {
+            if (candidates == null || candidates.Count == 0) return null;
+            Vector3 origin = transform.position;
+            Vector3 eye = origin + Vector3.up * 1.35f;
+            float effRange = EffectiveRange;
+            float effAngle = EffectiveHalfAngle;
+            Enemy best = null;
+            float bestDist = float.MaxValue;
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                Enemy candidate = candidates[i];
+                if (candidate == null || !candidate.isActiveAndEnabled || candidate.Posture != Posture.Standing) continue;
+                Vector3 pos = candidate.transform.position;
+                if (!MeleeTargeting.InArc(origin, transform.forward, pos, effRange, effAngle)) continue;
+                if (!LineOfSight.IsClearFrom(transform, eye, pos + Vector3.up * 1.35f, candidate.transform)) continue;
+                float d = MeleeTargeting.FlatDistance(origin, pos);
+                if (d < bestDist)
+                {
+                    best = candidate;
+                    bestDist = d;
+                }
+            }
+            return best;
         }
 
         private void UpdateFistVisual(float deltaTime)

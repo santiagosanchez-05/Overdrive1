@@ -16,6 +16,7 @@ namespace Overdrive.Combat
         [SerializeField] private int atlasCells = 2;
 
         private static MaterialPropertyBlock block;
+        private static Material impactParticleMat;
 
         private static BloodSpawner instance;
         private int spawned;
@@ -47,6 +48,73 @@ namespace Overdrive.Combat
         {
             BloodSpawner spawner = Instance;
             if (spawner != null) spawner.Spawn(position, size);
+        }
+
+        /// <summary>
+        /// Salpicadura 3D inmediata en el punto de impacto (altura de pecho/cabeza), visible tanto en
+        /// vista cenital como en primera persona. No depende de prefabs nuevos ni altera el conteo del suelo.
+        /// </summary>
+        public static void SpawnImpactBurst(Vector3 position, Vector3 direction, bool lethal = false)
+        {
+            if (!Application.isPlaying) return;
+            var go = new GameObject("ImpactBurst");
+            go.transform.position = position;
+            Vector3 dir = direction.sqrMagnitude > 0.001f ? direction.normalized : Vector3.up;
+            go.transform.rotation = Quaternion.LookRotation(dir);
+
+            var ps = go.AddComponent<ParticleSystem>();
+            // AddComponent inicia la reproducción por defecto (playOnAwake=true); detener antes de cambiar duration.
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = false;
+            main.playOnAwake = false;
+            main.duration = 0.25f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.16f, lethal ? 0.38f : 0.28f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(lethal ? 3.2f : 2.2f, lethal ? 7.5f : 5.2f);
+            main.startSize = new ParticleSystem.MinMaxCurve(lethal ? 0.07f : 0.055f, lethal ? 0.16f : 0.12f);
+            main.gravityModifier = 1.6f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 32;
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.95f, 0.06f, 0.12f, 1f),
+                new Color(0.55f, 0.01f, 0.04f, 1f));
+
+            var emission = ps.emission;
+            emission.enabled = true;
+            emission.rateOverTime = 0f;
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, lethal ? (short)20 : (short)12) });
+
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = lethal ? 48f : 38f;
+            shape.radius = 0.06f;
+
+            var sizeOverLifetime = ps.sizeOverLifetime;
+            sizeOverLifetime.enabled = true;
+            sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 1f, 1f, 0f));
+
+            var renderer = go.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Billboard;
+            renderer.sharedMaterial = GetImpactParticleMaterial();
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+
+            ps.Play();
+            Destroy(go, 0.6f);
+        }
+
+        private static Material GetImpactParticleMaterial()
+        {
+            if (impactParticleMat != null) return impactParticleMat;
+            Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                ?? Shader.Find("Particles/Standard Unlit")
+                ?? Shader.Find("Sprites/Default");
+            impactParticleMat = new Material(shader);
+            impactParticleMat.name = "M_ImpactBloodParticle";
+            if (impactParticleMat.HasProperty("_BaseColor")) impactParticleMat.SetColor("_BaseColor", Color.white);
+            if (impactParticleMat.HasProperty("_Color")) impactParticleMat.SetColor("_Color", Color.white);
+            return impactParticleMat;
         }
 
         public void Spawn(Vector3 position, float size)

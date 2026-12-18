@@ -16,9 +16,12 @@ namespace Overdrive.CameraRig
         [SerializeField, Range(45f, 90f)] private float pitch = 70f;
         [SerializeField] private float distance = 20f;
         [SerializeField] private float smoothTime = 0.12f;
+        [Tooltip("Suavizado vertical independiente para que subir o bajar escaleras no se note brusco.")]
+        [SerializeField] private float verticalSmoothTime = 0.28f;
         [SerializeField] private CameraLookAhead.Settings lookAhead = CameraLookAhead.Settings.Default;
 
         private Vector3 velocity;
+        private float verticalVelocity;
 
         public Transform Target => target;
         public PlayerAim Aim => aim;
@@ -51,7 +54,11 @@ namespace Overdrive.CameraRig
             if (target == null) return;
             Vector3 aimPoint = aim != null && aim.HasAim ? aim.AimPoint : target.position;
             Vector3 focus = CameraLookAhead.ComputeFocus(target.position, aimPoint, GameInput.LookFar, lookAhead);
-            transform.position = Vector3.SmoothDamp(transform.position, focus, ref velocity, smoothTime);
+            Vector3 current = transform.position;
+            float nextX = Mathf.SmoothDamp(current.x, focus.x, ref velocity.x, smoothTime);
+            float nextZ = Mathf.SmoothDamp(current.z, focus.z, ref velocity.z, smoothTime);
+            float nextY = Mathf.SmoothDamp(current.y, focus.y, ref verticalVelocity, verticalSmoothTime);
+            transform.position = new Vector3(nextX, nextY, nextZ);
         }
 
         /// <summary>Coloca la cámara hija para que mire al origen del rig con el ángulo configurado.</summary>
@@ -68,6 +75,7 @@ namespace Overdrive.CameraRig
             if (target == null) return;
             transform.position = target.position;
             velocity = Vector3.zero;
+            verticalVelocity = 0f;
         }
     }
 }

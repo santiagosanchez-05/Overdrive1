@@ -44,6 +44,8 @@ namespace Overdrive.Scoring
         public ScoreSummary Summary { get; private set; }
         public int BestTotal { get; private set; }
         public bool IsNewRecord { get; private set; }
+        /// <summary>Consejo de qué faltó para subir de rango si no se alcanzó S.</summary>
+        public string NextGradeTip { get; private set; }
 
         private string RecordKey => $"Overdrive.Record.{SceneManager.GetActiveScene().name}";
 
@@ -122,16 +124,16 @@ namespace Overdrive.Scoring
         public ScoreSummary Complete()
         {
             if (Summary != null) return Summary;
-            int rewindsUsed = rewinder != null ? rewinder.MaxUses - rewinder.UsesLeft : 0;
             int enemies = level != null ? level.Progress.Total : 0;
-            Summary = new ScoreSummary(state, elapsed, rewindsUsed, enemies);
+            Summary = new ScoreSummary(state, elapsed, 0, enemies);
+            LevelRecords.ComputeCombatNext(Summary, state, elapsed, enemies, out string nextGrade, out _, out string tip);
+            NextGradeTip = string.IsNullOrEmpty(nextGrade) ? null : tip;
 
             IsNewRecord = Summary.Total > BestTotal;
-            if (IsNewRecord && Application.isPlaying)
+            if (Application.isPlaying)
             {
-                BestTotal = Summary.Total;
-                PlayerPrefs.SetInt(RecordKey, BestTotal);
-                PlayerPrefs.Save();
+                if (IsNewRecord) BestTotal = Summary.Total;
+                LevelRecords.SaveCombat(SceneManager.GetActiveScene().name, Summary, state, elapsed, enemies);
             }
             return Summary;
         }

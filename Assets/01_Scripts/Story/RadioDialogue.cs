@@ -44,7 +44,8 @@ namespace Overdrive.Story
         {
             if (current == null) return;
             elapsed += dt;
-            float duration = DialogueLogic.LineDuration(current, charsPerSecond, readTime);
+            string display = Loc.Translate(current);
+            float duration = DialogueLogic.LineDuration(display, charsPerSecond, readTime);
             if (skip || elapsed >= duration) Next();
         }
 
@@ -58,7 +59,8 @@ namespace Overdrive.Story
         {
             if (current == null || GameInput.Blocked) return;
             EnsureStyles();
-            string shown = current.Substring(0, DialogueLogic.VisibleChars(current, elapsed, charsPerSecond));
+            string display = Loc.Translate(current);
+            string shown = display.Substring(0, DialogueLogic.VisibleChars(display, elapsed, charsPerSecond));
             var rect = UI.NeonHudGraphics.DialogueRect(120f, true);
             GUI.Box(rect, GUIContent.none, boxStyle);
             GUI.Label(new Rect(rect.x + 22f, rect.y + 12f, rect.width - 44f, 30f), speaker.ToUpperInvariant(), nameStyle);

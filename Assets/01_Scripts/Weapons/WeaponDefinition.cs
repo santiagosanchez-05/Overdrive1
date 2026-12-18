@@ -25,6 +25,8 @@ namespace Overdrive.Weapons
         // Cuerpo a cuerpo
         public float MeleeRange { get; private set; }
         public float MeleeHalfAngle { get; private set; }
+        /// <summary>Alcance real del golpe cuerpo a cuerpo cuando lo ejecuta un enemigo (más justo que el del jugador).</summary>
+        public float EnemyMeleeRange { get; private set; }
 
         // Armas de fuego (sin recarga)
         public int MaxAmmo { get; private set; }
@@ -69,24 +71,24 @@ namespace Overdrive.Weapons
         public static readonly WeaponDefinition Bat = new WeaponDefinition
         {
             Type = WeaponType.Bat, DisplayName = "Bate", IsMelee = true, HitSound = Sound.BatHit,
-            UseInterval = 0.45f, MeleeRange = 1.9f, MeleeHalfAngle = 70f, Shake = 0.3f,
+            UseInterval = 0.45f, MeleeRange = 2.85f, MeleeHalfAngle = 80f, Shake = 0.32f,
             Damage = 34f, HeadKills = false, ThrownDamage = 20f, ThrownHeadKills = false,
-            EnemyAttackInterval = 0.9f, EnemyAttackRange = 1.5f,
+            EnemyAttackInterval = 0.9f, EnemyAttackRange = 1.5f, EnemyMeleeRange = 1.9f,
         };
 
         public static readonly WeaponDefinition Knife = new WeaponDefinition
         {
             Type = WeaponType.Knife, DisplayName = "Cuchillo", IsMelee = true, HitSound = Sound.KnifeHit,
-            UseInterval = 0.3f, MeleeRange = 1.6f, MeleeHalfAngle = 55f, Shake = 0.25f,
+            UseInterval = 0.3f, MeleeRange = 2.35f, MeleeHalfAngle = 70f, Shake = 0.28f,
             Damage = 40f, HeadKills = true, ThrownDamage = 40f, ThrownHeadKills = true,
-            EnemyAttackInterval = 0.7f, EnemyAttackRange = 1.3f,
+            EnemyAttackInterval = 0.7f, EnemyAttackRange = 1.3f, EnemyMeleeRange = 1.6f,
         };
 
         public static readonly WeaponDefinition Shotgun = new WeaponDefinition
         {
             Type = WeaponType.Shotgun, DisplayName = "Escopeta", IsMelee = false,
-            UseInterval = 0.6f, MaxAmmo = 6, Pellets = 6, SpreadAngle = 30f, Automatic = false,
-            Damage = 20f, HeadKills = true,
+            UseInterval = 0.6f, MaxAmmo = 6, Pellets = 6, SpreadAngle = 22f, Automatic = false,
+            Damage = 26f, HeadKills = true,
             ProjectileSpeed = 40f, ProjectileRange = 10f, NoiseRadius = 18f, Shake = 0.4f,
             EnemyAttackInterval = 1.2f, EnemyAttackRange = 8f,
         };

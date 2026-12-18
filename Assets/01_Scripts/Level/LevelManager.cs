@@ -53,8 +53,8 @@ namespace Overdrive.Level
             if (progress.State == LevelState.Complete)
             {
                 completedTime += Time.unscaledDeltaTime;
-                // Solo ESPACIO o ENTER: el clic izquierdo es atacar y podía saltarse la pantalla de puntuación sin querer.
-                bool pressed = completedTime >= MinTimeBeforeContinue && (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return));
+                // Solo ESPACIO o ENTER (y nunca con la pausa abierta): el clic izquierdo podía saltarse la puntuación.
+                bool pressed = !GameInput.Blocked && completedTime >= MinTimeBeforeContinue && (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return));
                 bool timedOut = autoAdvanceDelay > 0f && completedTime >= autoAdvanceDelay;
                 if (pressed || timedOut)
                 {

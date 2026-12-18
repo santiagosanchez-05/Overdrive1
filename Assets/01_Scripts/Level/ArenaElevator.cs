@@ -20,7 +20,9 @@ namespace Overdrive.Level
         }
 
         public static string Label(int remaining) =>
-            remaining > 0 ? $"ASCENSOR CERRADO · quedan {remaining}" : "ASCENSOR AL ÁTICO";
+            remaining > 0
+                ? Overdrive.Core.Loc.Pick($"ASCENSOR CERRADO · quedan {remaining}", $"ELEVATOR LOCKED · {remaining} left")
+                : Overdrive.Core.Loc.Pick("ASCENSOR AL ÁTICO", "PENTHOUSE ELEVATOR");
     }
 
     /// <summary>

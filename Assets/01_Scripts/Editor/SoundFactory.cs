@@ -50,6 +50,9 @@ namespace Overdrive.EditorTools
                     {
                         vol.floatValue = sound == Sound.Shotgun || sound == Sound.ShotKill || sound == Sound.Kick || sound == Sound.ThrownHit
                             ? 0.8f
+                            : sound == Sound.BatHit || sound == Sound.KnifeHit ? 0.85f
+                            : sound == Sound.Punch ? 0.72f
+                            : sound == Sound.Swing ? 0.45f
                             : sound == Sound.Smg ? 0.5f : 0.2f;
                     }
                 }

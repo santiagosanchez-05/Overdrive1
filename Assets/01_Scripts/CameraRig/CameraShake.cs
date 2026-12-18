@@ -14,6 +14,14 @@ namespace Overdrive.CameraRig
 
         public ShakeState State => state;
 
+        /// <summary>Intensidad actual del temblor (0..1) para que la cámara en primera persona también lo aplique.</summary>
+        public static float ActiveIntensity => active != null ? active.state.Intensity : 0f;
+
+        /// <summary>Desplazamiento actual del temblor en espacio local.</summary>
+        public static Vector3 ActiveOffset => active != null ? active.currentOffset : Vector3.zero;
+
+        private Vector3 currentOffset;
+
         /// <summary>Añade temblor a la cámara activa, si existe. Valores típicos: 0.2 golpe, 0.35 disparo.</summary>
         public static void Shake(float amount)
         {
@@ -33,14 +41,16 @@ namespace Overdrive.CameraRig
             float intensity = state.Intensity;
             if (intensity <= 0f)
             {
+                currentOffset = Vector3.zero;
                 transform.localPosition = Vector3.zero;
                 return;
             }
             float t = Time.time * frequency;
-            transform.localPosition = new Vector3(
+            currentOffset = new Vector3(
                 (Mathf.PerlinNoise(t, 0f) * 2f - 1f) * maxOffset * intensity,
-                0f,
+                (Mathf.PerlinNoise(t + 17f, t) * 2f - 1f) * maxOffset * intensity * 0.45f,
                 (Mathf.PerlinNoise(0f, t) * 2f - 1f) * maxOffset * intensity);
+            transform.localPosition = new Vector3(currentOffset.x, 0f, currentOffset.z);
         }
     }
 }

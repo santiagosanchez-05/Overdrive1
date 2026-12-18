@@ -89,9 +89,19 @@ namespace Overdrive.CameraRig
 
             pitch = Mathf.Clamp(pitch - GameInput.LookDelta.y * ViewMode.Sensitivity, pitchLimits.x, pitchLimits.y);
             Quaternion yaw = Quaternion.Euler(0f, Target.eulerAngles.y, 0f);
-            Cam.transform.SetPositionAndRotation(
-                Target.position + Vector3.up * currentEye + yaw * Vector3.forward * eyeForward,
-                yaw * Quaternion.Euler(pitch, 0f, 0f));
+            Quaternion baseRot = yaw * Quaternion.Euler(pitch, 0f, 0f);
+            Vector3 basePos = Target.position + Vector3.up * currentEye + yaw * Vector3.forward * eyeForward;
+
+            // Aplica el temblor de cámara también en primera persona (impactos, disparos, golpes).
+            float shake = CameraShake.ActiveIntensity;
+            if (shake > 0.001f)
+            {
+                Vector3 raw = CameraShake.ActiveOffset;
+                basePos += baseRot * new Vector3(raw.x * 0.12f, raw.y * 0.12f, 0f);
+                baseRot *= Quaternion.Euler(raw.y * 5.5f, raw.x * 3.5f, -raw.x * 8f);
+            }
+
+            Cam.transform.SetPositionAndRotation(basePos, baseRot);
             HideBody(); // por si el jugador cogió o soltó algo
             PlaceViewmodel();
         }
@@ -105,14 +115,23 @@ namespace Overdrive.CameraRig
             if (hand == null) return;
 
             Transform cam = Cam.transform;
-            // Cuerpo a cuerpo (bate, cuchillo): su propia pose, no apunta a la mira.
+            // Cuerpo a cuerpo (bate, cuchillo): su propia pose + animación de tajo en primera persona.
             WeaponItem held = weapons.Current;
             if (held != null && WeaponViewScale.FirstPersonMeleePose(held.Type, out Vector3 meleeOffset, out Quaternion meleeRotation))
             {
+                WeaponViewScale.FirstPersonMeleeSwing(held.Type, weapons.SwingProgress, weapons.LastSwingHit,
+                    out Vector3 swingOffset, out Quaternion swingRotation);
+                // Ligero balanceo natural en reposo para dar presencia al arma en pantalla.
+                float sway = Time.time * 2.4f;
+                Vector3 idleBob = weapons.SwingProgress >= 0f
+                    ? Vector3.zero
+                    : new Vector3(Mathf.Cos(sway * 0.5f) * 0.005f, Mathf.Sin(sway) * 0.007f, 0f);
+
                 Quaternion meleeTarget = cam.rotation * meleeRotation;
                 viewmodelRotation = Quaternion.Slerp(viewmodelRotation, meleeTarget, 1f - Mathf.Exp(-viewmodelFollow * Time.deltaTime));
-                Quaternion meleeSwing = hand.localRotation;
-                hand.SetPositionAndRotation(cam.TransformPoint(meleeOffset), viewmodelRotation * meleeSwing);
+                hand.SetPositionAndRotation(
+                    cam.TransformPoint(meleeOffset + idleBob + swingOffset),
+                    viewmodelRotation * swingRotation);
                 return;
             }
             Vector3 position = cam.TransformPoint(viewmodelOffset);

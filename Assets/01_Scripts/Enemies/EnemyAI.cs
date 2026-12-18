@@ -299,6 +299,21 @@ namespace Overdrive.Enemies
             SetAgentActive(true);
             UpdateHunt(dt);
 
+            // Aturdido tras recibir un golpe: cancela el ataque en curso y frena para no contraatacar encima.
+            if (enemy.IsStaggered)
+            {
+                winding = false;
+                windupLeft = 0f;
+                attackCooldown = Mathf.Max(attackCooldown, 0.25f);
+                if (agent != null && agent.enabled && agent.isOnNavMesh)
+                {
+                    agent.isStopped = true;
+                    if (agent.hasPath) agent.ResetPath();
+                }
+                UpdateHandVisual();
+                return;
+            }
+
             Perception perception = BuildPerception();
             Brain.Tick(dt, perception);
             ApplyMovement(dt);
@@ -401,8 +416,8 @@ namespace Overdrive.Enemies
             {
                 winding = true;
                 windupLeft = meleeWindup;
-                WeaponDefinition held = enemy.Weapon != null ? enemy.Weapon.Definition : null;
-                GameSounds.Play(held != null && held.IsMelee ? held.HitSound : Sound.Swing);
+                // Al preparar el golpe suena el barrido al aire; el impacto del arma suena solo si realmente conecta.
+                GameSounds.Play(Sound.Swing);
                 float interval = enemy.Weapon != null ? enemy.Weapon.Definition.EnemyAttackInterval : WeaponDefinition.UnarmedEnemyInterval;
                 attackCooldown = meleeWindup + interval;
             }
@@ -420,14 +435,14 @@ namespace Overdrive.Enemies
         {
             if (player == null || player.IsDead) return false;
             WeaponDefinition def = enemy.Weapon != null ? enemy.Weapon.Definition : null;
-            float range = def != null && def.IsMelee ? def.MeleeRange : WeaponDefinition.UnarmedRange;
+            float range = def != null && def.IsMelee ? (def.EnemyMeleeRange > 0f ? def.EnemyMeleeRange : def.MeleeRange) : WeaponDefinition.UnarmedRange;
             float halfAngle = def != null && def.IsMelee ? def.MeleeHalfAngle : WeaponDefinition.UnarmedHalfAngle;
 
             Vector3 target = player.transform.position;
             if (!MeleeTargeting.InArc(transform.position, transform.forward, target, range, halfAngle)) return false;
             if (!LineOfSight.IsClear(ShotOrigin, target + Vector3.up, player.transform)) return false;
             CameraShake.Shake(0.3f);
-            if (def == null || !def.IsMelee) GameSounds.Play(Sound.Punch);
+            GameSounds.Play(def != null && def.IsMelee ? def.HitSound : Sound.Punch);
             // Golpe a la cabeza según su habilidad: solo el cuchillo mata así; el bate y los puños quitan vida.
             bool head = AimRandom.NextDouble() < HeadChance;
             float damage = def != null && def.IsMelee ? def.Damage : WeaponDefinition.UnarmedDamage;

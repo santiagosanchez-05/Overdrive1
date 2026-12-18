@@ -48,7 +48,6 @@ namespace Overdrive.Scoring
             int combo = Mathf.Max(0, score.BestCombo - 1) * ScoreRules.BestComboBonusPerKill;
             if (combo > 0) bonuses.Add(new Line($"{LabelCombo} x{score.BestCombo}", combo));
 
-            if (rewindsUsed == 0) bonuses.Add(new Line(LabelNoRewind, ScoreRules.NoRewindBonus));
             Bonuses = bonuses;
 
             int total = CombatPoints;

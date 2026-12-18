@@ -110,9 +110,12 @@ namespace Overdrive.Core
         }
 
         /// <summary>Reproduce el sonido en la escena activa, si hay un GameSounds y el sonido tiene clip.</summary>
-        public static void Play(Sound sound)
+        public static void Play(Sound sound) => Play(sound, 1f);
+
+        /// <summary>Reproduce el sonido con un multiplicador opcional de volumen.</summary>
+        public static void Play(Sound sound, float volumeScale)
         {
-            if (active != null) active.PlayLocal(sound);
+            if (active != null) active.PlayLocal(sound, volumeScale);
         }
 
         private void Awake()
@@ -151,7 +154,7 @@ namespace Overdrive.Core
                 if (source.isPlaying) source.volume = ratio > 0f ? source.volume * ratio : 0f;
         }
 
-        private void PlayLocal(Sound sound)
+        private void PlayLocal(Sound sound, float volumeScale)
         {
             Entry entry = Get(sound);
             if (entry == null || entry.clip == null || sources == null) return;
@@ -159,9 +162,30 @@ namespace Overdrive.Core
             next = (next + 1) % sources.Length;
             source.Stop();
             source.clip = entry.clip;
-            source.volume = entry.volume * sfxVolume;
+            float baseVolume = Mathf.Max(entry.volume, MinVolumeFor(sound));
+            source.volume = Mathf.Clamp01(baseVolume * volumeScale) * sfxVolume;
             source.pitch = 1f + Random.Range(-entry.pitchVariation, entry.pitchVariation);
             source.Play();
+        }
+
+        /// <summary>
+        /// Garantiza que los impactos cuerpo a cuerpo se oigan con claridad incluso en escenas
+        /// guardadas con el volumen antiguo (0,2), respetando siempre el ajuste de volumen SFX.
+        /// </summary>
+        private static float MinVolumeFor(Sound sound)
+        {
+            switch (sound)
+            {
+                case Sound.BatHit:
+                case Sound.KnifeHit:
+                    return 0.78f;
+                case Sound.Punch:
+                    return 0.68f;
+                case Sound.Swing:
+                    return 0.42f;
+                default:
+                    return 0f;
+            }
         }
     }
 }

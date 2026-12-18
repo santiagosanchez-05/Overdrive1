@@ -28,6 +28,7 @@ namespace Overdrive.Combat
         public Enemy Target => target;
         public bool IsFinishing => sequence != null && sequence.Active;
         public float Duration => duration;
+        public float Radius => radius;
 
         private FinisherSequence Sequence => sequence ??= new FinisherSequence(duration, hits);
 

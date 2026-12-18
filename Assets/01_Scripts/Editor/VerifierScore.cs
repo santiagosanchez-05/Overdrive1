@@ -70,12 +70,12 @@ namespace Overdrive.EditorTools
             clean.RegisterKill(KillCause.Backstab);
             clean.RegisterKill(KillCause.Melee);
             var fast = new ScoreSummary(clean, 5f, 0, 2);
-            c.Check(fast.Bonuses.Any(b => b.Label == ScoreSummary.LabelTime) && fast.Bonuses.Any(b => b.Label == ScoreSummary.LabelNoRewind),
-                "Acabar rápido y sin rebobinar da bonus");
+            c.Check(fast.Bonuses.Any(b => b.Label == ScoreSummary.LabelTime) && !fast.Bonuses.Any(b => b.Label == ScoreSummary.LabelNoRewind),
+                "Acabar rápido da bonus de tiempo y no aparece el bonus de rebobinado");
             c.Check(fast.Total == fast.CombatPoints + fast.Bonuses.Sum(b => b.Points), "El total suma combate y bonus");
             var slow = new ScoreSummary(clean, 999f, 2, 2);
             c.Check(!slow.Bonuses.Any(b => b.Label == ScoreSummary.LabelTime || b.Label == ScoreSummary.LabelNoRewind) && slow.Total < fast.Total,
-                "Lento y rebobinando no hay esos bonus");
+                "Sin ir rápido no hay bonus de tiempo");
             c.Check(ScoreRules.GradeFor(0, 10) == "D" && ScoreRules.GradeFor(100000, 10) == "S" &&
                     ScoreRules.GradeFor(9000, 10) == "B", "Las notas van de D a S según los puntos por enemigo");
 

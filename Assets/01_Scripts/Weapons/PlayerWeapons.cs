@@ -24,17 +24,24 @@ namespace Overdrive.Weapons
         [Tooltip("Arma con la que empieza el nivel (opcional). Se equipa al empezar.")]
         [SerializeField] private WeaponItem startingWeapon;
 
-        private readonly List<MeleeTargeting.Target> targets = new List<MeleeTargeting.Target>();
         private readonly List<WeaponItem> grounded = new List<WeaponItem>();
         private readonly List<Vector3> positions = new List<Vector3>();
         private WeaponItem current;
         private float swingLeft;
+        private float activeSwingDuration;
+        private bool lastSwingHit;
 
         public WeaponItem Current => current;
         public Transform Hand => hand;
         public PlayerLife Life => life;
         public PlayerFinisher Finisher => finisher;
         public PlayerMelee Melee => melee;
+
+        /// <summary>Progreso del golpe actual en [0..1], o -1 si no está golpeando.</summary>
+        public float SwingProgress => swingLeft > 0f && activeSwingDuration > 0f ? 1f - swingLeft / activeSwingDuration : -1f;
+
+        /// <summary>True si el golpe cuerpo a cuerpo en curso conectó contra un enemigo.</summary>
+        public bool LastSwingHit => lastSwingHit;
 
         /// <summary>Se dio un golpe con un arma cuerpo a cuerpo (golpee o no a alguien).</summary>
         public event Action<WeaponType> Swung;
@@ -60,7 +67,7 @@ namespace Overdrive.Weapons
             if (life != null && life.IsDead) return;
             if (finisher != null && finisher.IsFinishing) return;
 
-            if (GameInput.PickupPressed) TryPickup(WeaponItem.All);
+            if (GameInput.PickupPressed && !Overdrive.Story.NpcDialogue.IsBlockingPickup) TryPickup(WeaponItem.All);
             if (GameInput.ThrowPressed) Throw();
 
             if (current == null)
@@ -78,6 +85,8 @@ namespace Overdrive.Weapons
         {
             current = weapon;
             swingLeft = 0f;
+            activeSwingDuration = 0f;
+            lastSwingHit = false;
         }
 
         /// <summary>Recoge el arma del suelo más cercana; si ya lleva una, la deja en su lugar.</summary>
@@ -130,22 +139,31 @@ namespace Overdrive.Weapons
             if (def.IsMelee)
             {
                 if (!pressed || !current.State.TryUse()) return false;
-                swingLeft = swingTime;
+                activeSwingDuration = def.Type == WeaponType.Knife ? 0.22f : Mathf.Max(swingTime, 0.24f);
+                swingLeft = activeSwingDuration;
                 Swung?.Invoke(def.Type);
-                CameraShake.Shake(0.1f);
-                // Cada golpe con el arma suena a esa arma (bate o cuchillo), acierte o no.
-                GameSounds.Play(def.HitSound);
-                Enemy.CollectTargets(enemies, targets);
-                int index = MeleeTargeting.FindPunchTarget(transform.position, transform.forward, targets,
-                    def.MeleeRange, def.MeleeHalfAngle, includeDown: true);
-                if (index >= 0)
+
+                Enemy target = FindMeleeTarget(enemies, def);
+                if (target != null)
                 {
-                    Enemy target = enemies[index];
+                    lastSwingHit = true;
                     // Cabeza: en primera persona, si la mira está sobre su cabeza al golpear.
                     bool head = ViewMode.FirstPerson && aim != null && aim.HasAim &&
                                 FlatDistance(aim.AimPoint, target.transform.position) < 1f &&
                                 HitZones.IsHead(target.transform, aim.AimPoint);
-                    if (target.ReceiveDamage(def.Damage, head, def.HeadKills, KillCause.Melee)) CameraShake.Shake(def.Shake);
+                    // Sonido de impacto del arma solo cuando realmente conecta (más claro y con pegada).
+                    GameSounds.Play(def.HitSound, 1.15f);
+                    bool killed = target.ReceiveDamage(def.Damage, head, def.HeadKills, KillCause.Melee);
+                    target.PlayHitFeedback(transform.forward, killed, head);
+                    CameraShake.Shake(killed ? def.Shake * 1.25f : def.Shake);
+                    Crosshair.ShowHit(killed);
+                }
+                else
+                {
+                    lastSwingHit = false;
+                    // Al aire: sonido de barrido y temblor mínimo para diferenciarlo claramente del impacto.
+                    GameSounds.Play(Sound.Swing);
+                    CameraShake.Shake(0.04f);
                 }
                 return true;
             }
@@ -180,6 +198,47 @@ namespace Overdrive.Weapons
             return origin;
         }
 
+        /// <summary>
+        /// Enemigo alcanzable por el ataque cuerpo a cuerpo actual (arma melee o puños), para indicar en la mira
+        /// cuándo el golpe va a conectar. Devuelve null con armas de fuego o sin objetivo en alcance.
+        /// </summary>
+        public Enemy PreviewMeleeTarget()
+        {
+            if (life != null && life.IsDead) return null;
+            if (finisher != null && finisher.IsFinishing) return null;
+            if (current == null) return melee != null ? melee.FindBestTarget(Enemy.All) : null;
+            WeaponDefinition def = current.Definition;
+            if (!def.IsMelee) return null;
+            return FindMeleeTarget(Enemy.All, def);
+        }
+
+        private Enemy FindMeleeTarget(IReadOnlyList<Enemy> enemies, WeaponDefinition def)
+        {
+            if (enemies == null || enemies.Count == 0) return null;
+            Vector3 origin = transform.position;
+            Vector3 eye = origin + Vector3.up * 1.35f;
+            Enemy best = null;
+            float bestDist = float.MaxValue;
+            for (int i = 0; i < enemies.Count; i++)
+            {
+                Enemy candidate = enemies[i];
+                if (candidate == null || !candidate.isActiveAndEnabled) continue;
+                Posture posture = candidate.Posture;
+                if (posture != Posture.Standing && posture != Posture.Down) continue;
+                Vector3 pos = candidate.transform.position;
+                if (!MeleeTargeting.InArc(origin, transform.forward, pos, def.MeleeRange, def.MeleeHalfAngle)) continue;
+                float targetHeight = posture == Posture.Down ? 0.45f : 1.35f;
+                if (!Overdrive.Enemies.LineOfSight.IsClearFrom(transform, eye, pos + Vector3.up * targetHeight, candidate.transform)) continue;
+                float d = MeleeTargeting.FlatDistance(origin, pos);
+                if (d < bestDist)
+                {
+                    best = candidate;
+                    bestDist = d;
+                }
+            }
+            return best;
+        }
+
         private static float FlatDistance(Vector3 a, Vector3 b)
         {
             a.y = 0f;
@@ -191,7 +250,8 @@ namespace Overdrive.Weapons
         {
             if (hand == null) return;
             swingLeft = Mathf.Max(0f, swingLeft - deltaTime);
-            float t = swingTime > 0f ? 1f - swingLeft / swingTime : 1f;
+            float duration = activeSwingDuration > 0f ? activeSwingDuration : swingTime;
+            float t = duration > 0f ? 1f - swingLeft / duration : 1f;
             hand.localRotation = swingLeft > 0f ? Quaternion.Euler(0f, Mathf.Lerp(-70f, 70f, t), 0f) : Quaternion.identity;
         }
     }

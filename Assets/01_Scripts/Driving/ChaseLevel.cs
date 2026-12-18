@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Overdrive.Core;
+using Overdrive.Scoring;
 using Overdrive.Story;
 using Overdrive.Level;
 using UnityEngine;
@@ -82,6 +83,7 @@ namespace Overdrive.Driving
         private int kills;
         private bool warnedLowHealth;
         private float endTime;
+        private float summaryElapsed;
         private float spawnTimer;
         private bool ending;
 
@@ -98,6 +100,10 @@ namespace Overdrive.Driving
         public float Along => player == null || road == null ? 0f : player.Rail != null ? player.Rail.Along : road.Project(player.transform.position, out _);
         public float Progress01 => road != null && road.Length > 0f ? Mathf.Clamp01(Along / (road.Length - finishDistance)) : 0f;
         public RadioDialogue Dialogue => dialogue;
+        public LevelRecord LastWinRecord { get; private set; }
+        public float WinHealth01 { get; private set; }
+        public int PreviousBestScore { get; private set; }
+        public bool IsNewWinRecord { get; private set; }
         public bool IsCleared(int wave) => cleared.Contains(wave);
 
         private void Start()
@@ -121,13 +127,18 @@ namespace Overdrive.Driving
             if (State == ChaseState.Won)
             {
                 endTime += Time.unscaledDeltaTime;
-                if (endTime > 1f && !GameInput.Blocked && (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return)))
+                bool dialogueDone = dialogue == null || dialogue.Pending == 0;
+                if (dialogueDone) summaryElapsed += Time.unscaledDeltaTime;
+                // Solo permite avanzar al final con Espacio/Enter cuando Nina terminó y ya se vio el resumen.
+                if (dialogueDone && summaryElapsed > 0.8f && !GameInput.Blocked && (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return)))
                     ContinueAfterWin();
                 return;
             }
             if (State == ChaseState.Lost)
             {
-                if (GameInput.RestartPressed) SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+                endTime += Time.unscaledDeltaTime;
+                bool spaceRestart = endTime >= 0.35f && !GameInput.Blocked && Input.GetKeyDown(KeyCode.Space);
+                if (GameInput.RestartPressed || spaceRestart) LevelRestart.Restart();
                 return;
             }
             Tick(Time.deltaTime);
@@ -156,7 +167,7 @@ namespace Overdrive.Driving
             {
                 var next = pending.Dequeue();
                 Spawn(next.wave, next.armored);
-                spawnTimer = next.armored ? 2.5f : 1.4f;
+                spawnTimer = next.armored ? 2.0f : 1.05f;
             }
 
             // Las que se quedan muy atrás desaparecen.
@@ -229,7 +240,7 @@ namespace Overdrive.Driving
                 car.Rail.Speed = Mathf.Max(player.ForwardSpeed, 20f) + 15f;
             }
             var ai = car.GetComponent<EnemyCarAI>();
-            if (ai != null) ai.Setup(car, player, road, side, slot);
+            if (ai != null) ai.Setup(car, player, road, side, slot, armored, wave);
             car.Exploded += OnDealerWrecked;
             alive.Add(car);
             spawned.Add(car);
@@ -261,7 +272,15 @@ namespace Overdrive.Driving
         private void Win()
         {
             State = ChaseState.Won;
-            if (Application.isPlaying) SaveSystem.SaveCheckpoint(nextScene);
+            WinHealth01 = player != null ? Mathf.Clamp01(player.Health01) : 0f;
+            if (Application.isPlaying)
+            {
+                string sceneName = SceneManager.GetActiveScene().name;
+                PreviousBestScore = LevelRecords.Load(sceneName).BestScore;
+                SaveSystem.SaveCheckpoint(nextScene);
+                LastWinRecord = LevelRecords.SaveChase(sceneName, WinHealth01, kills, spawned.Count);
+                IsNewWinRecord = LastWinRecord.BestScore > PreviousBestScore;
+            }
             ending = true;
             Lock();
             foreach (Car c in alive.ToArray()) if (c != null && !c.Destroyed) c.Explode();

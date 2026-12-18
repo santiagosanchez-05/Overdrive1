@@ -21,32 +21,33 @@ namespace Overdrive.UI
         /// <summary>Instrucción al completar el nivel según si hay siguiente escena configurada.</summary>
         public static string CompleteActionHint(string nextScene)
         {
-            if (string.IsNullOrEmpty(nextScene)) return CompleteHint;
+            if (string.IsNullOrEmpty(nextScene)) return Loc.Pick(CompleteHint, "Press R to play again");
             if (string.Equals(nextScene, "Menu", System.StringComparison.OrdinalIgnoreCase))
-                return "ESPACIO · Volver al menú  |  R · Reiniciar";
-            return "ESPACIO · Siguiente nivel  |  R · Reiniciar";
+                return Loc.Pick("ESPACIO · Volver al menú  |  R · Reiniciar", "SPACE · Main Menu  |  R · Restart");
+            return Loc.Pick("ESPACIO · Siguiente nivel  |  R · Reiniciar", "SPACE · Next Level  |  R · Restart");
         }
 
         /// <summary>Arma actual y munición: "Escopeta  4/6", "Bate", "Subfusil  0/30 (vacía)".</summary>
         /// <param name="capacity">Cargador de esta arma concreta si no es el de su tipo (0 = el de su tipo).</param>
         public static string Weapon(WeaponDefinition definition, int ammo, int capacity = 0)
         {
-            if (definition == null) return Unarmed;
-            if (definition.IsMelee) return definition.DisplayName;
+            if (definition == null) return Loc.Pick(Unarmed, "Fists");
+            string name = Loc.Translate(definition.DisplayName);
+            if (definition.IsMelee) return name;
             int max = capacity > 0 ? capacity : definition.MaxAmmo;
-            string text = $"{definition.DisplayName}  {ammo}/{max}";
-            return ammo <= 0 ? text + " (vacía)" : text;
+            string text = $"{name}  {ammo}/{max}";
+            return ammo <= 0 ? text + Loc.Pick(" (vacía)", " (empty)") : text;
         }
 
-        public static string Enemies(int remaining) => $"Enemigos: {remaining}";
+        public static string Enemies(int remaining) => Loc.Pick($"Enemigos: {remaining}", $"Enemies: {remaining}");
 
         /// <summary>Mensaje grande del centro de la pantalla, o null si no hay.</summary>
         public static string CenterMessage(LevelState state)
         {
             switch (state)
             {
-                case LevelState.Failed: return Dead;
-                case LevelState.Complete: return Complete;
+                case LevelState.Failed: return Loc.Pick(Dead, "Press R to restart");
+                case LevelState.Complete: return Loc.Pick(Complete, "Level Complete");
                 default: return null;
             }
         }
@@ -61,9 +62,10 @@ namespace Overdrive.UI
         /// <summary>Esquina del HUD: rebobinados disponibles.</summary>
         public static string Rewinds(int usesLeft) => $"Rebobinados: {usesLeft}";
 
-        public const string RestartHint = "R: reiniciar el nivel";
+        public const string RestartHint = "R o ESPACIO · Reiniciar al instante";
+        public static string RestartHintText => Loc.Pick(RestartHint, "R or SPACE · Instant restart");
 
-        public static string Health(float hp) => $"VIDA {Mathf.CeilToInt(Mathf.Max(0f, hp))}";
+        public static string Health(float hp) => Loc.Pick($"VIDA {Mathf.CeilToInt(Mathf.Max(0f, hp))}", $"HEALTH {Mathf.CeilToInt(Mathf.Max(0f, hp))}");
 
         /// <summary>Indicador sobre la cabeza de un enemigo: "?" si sospecha, "!" si te ha detectado.</summary>
         public static string AwarenessMark(Awareness awareness)
@@ -77,11 +79,12 @@ namespace Overdrive.UI
         }
 
         /// <summary>Línea del maletín en la esquina, o null si todavía no lo lleva.</summary>
-        public static string Briefcase(bool carrying) => carrying ? CarryingBriefcase : null;
+        public static string Briefcase(bool carrying) => carrying ? Loc.Pick(CarryingBriefcase, "Briefcase: secured") : null;
 
         // ---------- Puntuación ----------
 
         public const string NewRecord = "¡Nuevo récord!";
+        public static string NewRecordText => Loc.Pick(NewRecord, "New Record!");
 
         /// <summary>Puntos con separador de miles: 12400 → "12.400".</summary>
         public static string Points(int points)
@@ -109,18 +112,19 @@ namespace Overdrive.UI
         {
             switch (cause)
             {
-                case KillCause.Finisher: return "REMATE";
-                case KillCause.Backstab: return "POR LA ESPALDA";
+                case KillCause.Finisher: return Loc.Pick("REMATE", "FINISHER");
+                case KillCause.Backstab: return Loc.Pick("POR LA ESPALDA", "BACKSTAB");
                 default: return null;
             }
         }
 
-        /// <summary>Etiqueta del texto flotante: la de la muerte especial y/o "SIGILO", o null si no hay.</summary>
+        /// <summary>Etiqueta del texto flotante: la de la muerte especial y/o "SIGILO", o null para las normales.</summary>
         public static string PopupLabel(KillCause? cause, bool stealth)
         {
             string kill = cause.HasValue ? KillLabel(cause.Value) : null;
+            string stealthTag = Loc.Pick("SIGILO", "STEALTH");
             if (!stealth) return kill;
-            return kill != null ? $"{kill} + SIGILO" : "SIGILO";
+            return kill != null ? $"{kill} + {stealthTag}" : stealthTag;
         }
 
         /// <summary>Segundos como minutos:segundos: 95 → "1:35".</summary>
@@ -130,7 +134,7 @@ namespace Overdrive.UI
             return $"{total / 60}:{total % 60:00}";
         }
 
-        public static string Record(int best) => $"Récord: {Points(best)}";
+        public static string Record(int best) => Loc.Pick($"Récord: {Points(best)}", $"Best: {Points(best)}");
 
         /// <summary>Mensaje pequeño bajo el central, o null si no hay.</summary>
         /// <param name="needsObjective">Todavía falta recoger el maletín.</param>
@@ -138,9 +142,9 @@ namespace Overdrive.UI
         {
             switch (state)
             {
-                case LevelState.Playing: return needsObjective ? FindBriefcase : null;
-                case LevelState.ExitOpen: return GoToExit;
-                case LevelState.Complete: return CompleteHint;
+                case LevelState.Playing: return needsObjective ? Loc.Pick(FindBriefcase, "Objective: retrieve the briefcase upstairs") : null;
+                case LevelState.ExitOpen: return Loc.Pick(GoToExit, "Head to the exit!");
+                case LevelState.Complete: return Loc.Pick(CompleteHint, "Press R to play again");
                 default: return null;
             }
         }

@@ -31,7 +31,7 @@ namespace Overdrive.Weapons
             switch (type)
             {
                 case WeaponType.Bat: return 0.6f;
-                case WeaponType.Knife: return 0.55f;
+                case WeaponType.Knife: return 0.62f;
                 case WeaponType.Shotgun: return 0.5f;
                 case WeaponType.Smg: return 0.55f;
                 case WeaponType.Revolver: return 0.7f;
@@ -63,14 +63,104 @@ namespace Overdrive.Weapons
                     rotation = Quaternion.Euler(-58f, -18f, -22f); // por encima del hombro derecho
                     return true;
                 case WeaponType.Knife:
-                    offset = new Vector3(0.27f, -0.3f, 0.45f);
-                    rotation = Quaternion.Euler(28f, -10f, 0f);    // hacia delante, punta algo baja
+                    // Cuchillo alzado en el cuadrante inferior derecho, apuntando hacia arriba y hacia el centro,
+                    // ligeramente ladeado para mostrar el perfil completo de la hoja sin tapar la mira.
+                    offset = new Vector3(0.30f, -0.22f, 0.46f);
+                    rotation = Quaternion.Euler(-24f, -26f, 22f);
                     return true;
                 default:
                     offset = Vector3.zero;
                     rotation = Quaternion.identity;
                     return false;
             }
+        }
+
+        /// <summary>
+        /// Movimiento de tajo/golpe en primera persona (en espacio de la cámara) para armas cuerpo a cuerpo.
+        /// Incluye preparación breve, barrido diagonal hacia delante y retroceso táctil si el golpe conectó.
+        /// </summary>
+        public static void FirstPersonMeleeSwing(WeaponType type, float progress, bool hit,
+            out Vector3 deltaOffset, out Quaternion deltaRotation)
+        {
+            if (progress < 0f || progress >= 1f)
+            {
+                deltaOffset = Vector3.zero;
+                deltaRotation = Quaternion.identity;
+                return;
+            }
+
+            if (type == WeaponType.Knife)
+            {
+                Vector3 windPos = new Vector3(0.06f, 0.04f, -0.06f);
+                Quaternion windRot = Quaternion.Euler(-12f, 16f, -14f);
+                Vector3 strikePos = new Vector3(-0.24f, 0.05f, 0.18f);
+                Quaternion strikeRot = Quaternion.Euler(26f, -58f, 52f);
+
+                EvaluateSwingCurve(progress, 0.16f, 0.52f, windPos, windRot, strikePos, strikeRot, hit,
+                    out deltaOffset, out deltaRotation);
+                return;
+            }
+
+            if (type == WeaponType.Bat)
+            {
+                Vector3 windPos = new Vector3(0.09f, 0.08f, -0.07f);
+                Quaternion windRot = Quaternion.Euler(-18f, 28f, -16f);
+                Vector3 strikePos = new Vector3(-0.30f, -0.02f, 0.16f);
+                Quaternion strikeRot = Quaternion.Euler(42f, -78f, 38f);
+
+                EvaluateSwingCurve(progress, 0.20f, 0.55f, windPos, windRot, strikePos, strikeRot, hit,
+                    out deltaOffset, out deltaRotation);
+                return;
+            }
+
+            deltaOffset = Vector3.zero;
+            deltaRotation = Quaternion.identity;
+        }
+
+        private static void EvaluateSwingCurve(float progress, float windEnd, float strikeEnd,
+            Vector3 windPos, Quaternion windRot, Vector3 strikePos, Quaternion strikeRot, bool hit,
+            out Vector3 deltaOffset, out Quaternion deltaRotation)
+        {
+            if (progress < windEnd)
+            {
+                float u = SmoothStep(progress / windEnd);
+                deltaOffset = Vector3.Lerp(Vector3.zero, windPos, u);
+                deltaRotation = Quaternion.Slerp(Quaternion.identity, windRot, u);
+            }
+            else if (progress < strikeEnd)
+            {
+                float u = EaseOutCubic((progress - windEnd) / (strikeEnd - windEnd));
+                deltaOffset = Vector3.Lerp(windPos, strikePos, u);
+                deltaRotation = Quaternion.Slerp(windRot, strikeRot, u);
+            }
+            else
+            {
+                float u = SmoothStep((progress - strikeEnd) / (1f - strikeEnd));
+                deltaOffset = Vector3.Lerp(strikePos, Vector3.zero, u);
+                deltaRotation = Quaternion.Slerp(strikeRot, Quaternion.identity, u);
+            }
+
+            // Rebote seco al conectar contra un enemigo para sentir el peso del impacto en la mano.
+            if (hit && progress > windEnd && progress < strikeEnd + 0.15f)
+            {
+                float impactPhase = (progress - windEnd) / (strikeEnd + 0.15f - windEnd);
+                float kick = Mathf.Sin(Mathf.Clamp01(impactPhase) * Mathf.PI);
+                deltaOffset += new Vector3(0.04f, 0.02f, -0.07f) * kick;
+                deltaRotation *= Quaternion.Euler(-10f * kick, 12f * kick, -8f * kick);
+            }
+        }
+
+        private static float SmoothStep(float x)
+        {
+            x = Mathf.Clamp01(x);
+            return x * x * (3f - 2f * x);
+        }
+
+        private static float EaseOutCubic(float x)
+        {
+            x = Mathf.Clamp01(x);
+            float inv = 1f - x;
+            return 1f - inv * inv * inv;
         }
     }
 }

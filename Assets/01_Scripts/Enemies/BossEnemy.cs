@@ -148,6 +148,7 @@ namespace Overdrive.Enemies
             }
             if (chargeLeft > 0f)
             {
+                if (enemy.IsStaggered) { EndCharge(); return; }
                 chargeLeft -= dt;
                 if (!chargeHit && distance < chargeHitDistance * Mathf.Max(transform.lossyScale.x, 0.1f))
                 {
@@ -206,10 +207,15 @@ namespace Overdrive.Enemies
             health = Mathf.Max(0, health - 1);
             if (health <= 0) return false; // el último golpe lo mata de verdad
 
-            staggerUntil = Now + staggerTime;
+            float stun = cause == KillCause.Melee ? Mathf.Max(staggerTime, 0.55f) : staggerTime;
+            staggerUntil = Now + stun;
+            enemy.ApplyStagger(stun);
+            if (chargeLeft > 0f) EndCharge();
             BloodSpawner.SpawnAt(transform.position, 0.6f);
-            CameraShake.Shake(0.2f);
-            GameSounds.Play(Sound.BatHit);
+            Vector3 hitDir = player != null ? transform.position - player.transform.position : -transform.forward;
+            enemy.PlayHitFeedback(hitDir, lethal: false);
+            CameraShake.Shake(0.24f);
+            if (cause == KillCause.Shot) GameSounds.Play(Sound.Punch, 0.85f);
             if (player != null && ai != null) ai.Hunt(player);
             if (!raging && health <= maxHealth / 2) EnterRage();
             if (!desperate && BossLogic.Phase(health, maxHealth) == 2) EnterDesperation();
@@ -220,6 +226,7 @@ namespace Overdrive.Enemies
         {
             // Un puñetazo o un arma lanzada solo lo frenan: al jefe hay que matarlo con armas.
             staggerUntil = Time.time + staggerTime;
+            enemy.ApplyStagger(staggerTime);
             CameraShake.Shake(0.1f);
             if (player != null && ai != null) ai.Hunt(player);
             return true;
@@ -275,11 +282,11 @@ namespace Overdrive.Enemies
             barGroup.blocksRaycasts = false;
 
             RectTransform back = NewRect("Back", canvasGo.transform, new Color(0f, 0f, 0f, 0.65f));
-            // Abajo en el centro: arriba están la puntuación, el combo y el objetivo, y la barra se les encimaba.
+            // Abajo en el centro con margen holgado sobre la barra inferior de controles (incluso en 4:3).
             back.anchorMin = back.anchorMax = new Vector2(0.5f, 0f);
             back.pivot = new Vector2(0.5f, 0f);
             back.sizeDelta = new Vector2(760f, 26f);
-            back.anchoredPosition = new Vector2(0f, 64f);
+            back.anchoredPosition = new Vector2(0f, 92f);
 
             RectTransform fill = NewRect("Fill", back, new Color(1f, 0.12f, 0.35f));
             fill.anchorMin = Vector2.zero;
@@ -299,7 +306,7 @@ namespace Overdrive.Enemies
             lr.pivot = new Vector2(0.5f, 0f);
             lr.sizeDelta = new Vector2(0f, 40f);
             lr.anchoredPosition = new Vector2(0f, 4f);
-            label.text = displayName;
+            label.text = Loc.Translate(displayName);
             label.fontSize = 30f;
             label.alignment = TextAlignmentOptions.Center;
             label.color = Color.white;
